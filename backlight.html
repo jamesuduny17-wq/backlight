@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Keyboard Backlight Color</title>
+	<style>
+		body { font: 16px system-ui, sans-serif; max-width: 520px; margin: 3rem auto; padding: 0 1rem; color: #202124; }
+		label { display: block; margin: 1rem 0 .4rem; }
+		input, button { font: inherit; }
+		input[type="color"] { width: 4rem; height: 2.5rem; vertical-align: middle; }
+		button { margin: .5rem .4rem .5rem 0; padding: .6rem 1rem; cursor: pointer; }
+		#preview { height: 3rem; margin-top: 1rem; border-radius: 6px; background: #00aaff; box-shadow: 0 0 18px #00aaff; }
+		#status { min-height: 1.5em; }
+		.note { color: #555; font-size: .9rem; }
+	</style>
+</head>
+<body>
+	<h1>Keyboard Backlight Color</h1>
+	<p class="note">Choose a color and send it to a compatible keyboard. HID report formats are manufacturer-specific; this example sends three RGB bytes (R, G, B).</p>
+
+	<label for="color">Backlight color</label>
+	<input id="color" type="color" value="#00aaff">
+	<div id="preview" aria-label="Color preview"></div>
+
+	<label for="report">Output report ID (0–255)</label>
+	<input id="report" type="number" min="0" max="255" value="0">
+	<div>
+		<button id="connect">Connect keyboard</button>
+		<button id="apply" disabled>Apply color</button>
+	</div>
+	<p id="status" role="status">Preview only. Connect a compatible keyboard to send a color.</p>
+
+	<script>
+		const colorInput = document.querySelector('#color');
+		const preview = document.querySelector('#preview');
+		const status = document.querySelector('#status');
+		const applyButton = document.querySelector('#apply');
+		let keyboard;
+
+		function updatePreview() {
+			const color = colorInput.value;
+			preview.style.backgroundColor = color;
+			preview.style.boxShadow = `0 0 18px ${color}`;
+		}
+		colorInput.addEventListener('input', updatePreview);
+
+		document.querySelector('#connect').addEventListener('click', async () => {
+			if (!('hid' in navigator)) {
+				status.textContent = 'WebHID is unavailable. Use a supported browser on HTTPS or localhost.';
+				return;
+			}
+			try {
+				const devices = await navigator.hid.requestDevice({ filters: [] });
+				if (!devices.length) return;
+				keyboard = devices[0];
+				if (!keyboard.opened) await keyboard.open();
+				applyButton.disabled = false;
+				status.textContent = `Connected to ${keyboard.productName || 'HID device'}.`;
+			} catch (error) {
+				status.textContent = `Could not connect: ${error.message}`;
+			}
+		});
+
+		applyButton.addEventListener('click', async () => {
+			if (!keyboard?.opened) return;
+			const reportId = Number(document.querySelector('#report').value);
+			if (!Number.isInteger(reportId) || reportId < 0 || reportId > 255) {
+				status.textContent = 'Report ID must be between 0 and 255.';
+				return;
+			}
+			const hex = colorInput.value.slice(1);
+			const rgb = new Uint8Array([
+				parseInt(hex.slice(0, 2), 16),
+				parseInt(hex.slice(2, 4), 16),
+				parseInt(hex.slice(4, 6), 16)
+			]);
+			try {
+				await keyboard.sendReport(reportId, rgb);
+				status.textContent = 'Color data sent. If the light did not change, check the keyboard’s HID report format.';
+			} catch (error) {
+				status.textContent = `Could not send color: ${error.message}`;
+			}
+		});
+	</script>
+</body>
+</html>
